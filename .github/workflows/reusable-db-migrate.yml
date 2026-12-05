@@ -69,8 +69,9 @@ jobs:
         run: |
           ip=$(curl -sSf https://api.ipify.org)
           rule="gh-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          az postgres flexible-server firewall-rule create --resource-group "$RG" --name "$SERVER" \
-            --rule-name "$rule" --start-ip-address "$ip" --end-ip-address "$ip" --output none
+          # Current Azure CLI: --server-name is the server and --name the rule (older releases used --name/--rule-name).
+          az postgres flexible-server firewall-rule create --resource-group "$RG" --server-name "$SERVER" \
+            --name "$rule" --start-ip-address "$ip" --end-ip-address "$ip" --output none
           echo "rule=$rule" >> "$GITHUB_OUTPUT"
 
       - name: Run migrations
@@ -89,5 +90,5 @@ jobs:
         env:
           RULE: ${{ steps.fw.outputs.rule }}
         run: |
-          az postgres flexible-server firewall-rule delete --resource-group "$RG" --name "$SERVER" \
-            --rule-name "$RULE" --yes --output none
+          az postgres flexible-server firewall-rule delete --resource-group "$RG" --server-name "$SERVER" \
+            --name "$RULE" --yes --output none
