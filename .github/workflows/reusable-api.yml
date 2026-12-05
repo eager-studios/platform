@@ -15,6 +15,12 @@ on:
       dotnet-version:
         type: string
         default: "10.0.x"
+      postgres-image:
+        description: >-
+          Docker image for a throwaway PostgreSQL the tests can use, e.g. postgres:17. Empty starts none.
+          The tests get its connection string in POSTGRES_TEST_CONNECTION (superuser, no password).
+        type: string
+        default: ""
       deploy:
         type: boolean
         default: false
@@ -39,6 +45,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    services:
+      # An empty image means the service doesn't start (GitHub's documented way to make a service optional).
+      postgres:
+        image: ${{ inputs.postgres-image }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust   # a throwaway container on the runner: no password to keep
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -46,6 +61,8 @@ jobs:
           dotnet-version: ${{ inputs.dotnet-version }}
       - name: Test
         if: inputs.test-project != ''
+        env:
+          POSTGRES_TEST_CONNECTION: ${{ inputs.postgres-image != '' && 'Host=localhost;Port=5432;Username=postgres' || '' }}
         run: dotnet test "${{ inputs.test-project }}" --configuration Release
       - name: Publish
         run: dotnet publish "${{ inputs.project }}" --configuration Release --output publish
