@@ -16,7 +16,9 @@
 //   3. Point the apex at the default hostname (ALIAS, ANAME or a flattened CNAME), DNS only.
 //   4. Wait for `az staticwebapp hostname list` to show it Ready, then set apexDomain and deploy.
 // With both inputs set (example.org and www.example.org), the site answers on both. Making one the default
-// domain (the others then redirect to it) is a portal setting that ARM doesn't expose.
+// domain (the others then redirect to it) is a portal setting that ARM doesn't expose, and every deploy clears it:
+// the domain's PUT carries only validationMethod. A caller that relies on it checks the flag after each deploy.
+// Adopting a domain that's already Ready leaves it Ready, with the same certificate and creation time.
 param name string
 @description('Static Web Apps runs in a few regions only; eastus2 is one.')
 param location string = 'eastus2'
