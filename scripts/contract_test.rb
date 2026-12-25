@@ -178,6 +178,14 @@ def other_cases
   end
 end
 
+# On a fresh machine the first `az bicep build` installs Bicep, and parallel cases would install it over each other.
+Dir.mktmpdir("contract-test") do |dir|
+  file = File.join(dir, "demo.bicep")
+  File.write(file, MODULE_V1)
+  out, status = Open3.capture2e("az", "bicep", "build", "--file", file, "--stdout")
+  abort "the fixture module doesn't compile:\n#{out}" unless status.success?
+end
+
 results = Array.new(CASES.size)
 queue = Queue.new
 CASES.each_index { |index| queue << index }
