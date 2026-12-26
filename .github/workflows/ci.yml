@@ -1,5 +1,6 @@
 # ci.yml — this repo is a public library, so its own pipeline only checks itself:
-# compile every Bicep module and lint every workflow. It never signs in to Azure.
+# compile every Bicep module, lint every workflow, and check that nothing breaks the app repos
+# pinned to the released major tag. It never signs in to Azure.
 name: ci
 
 on:
@@ -22,6 +23,25 @@ jobs:
             echo "ok  $f"
           done
       - name: Lint workflows
+        env:
+          # One named release, checked before it runs. Update both lines together, from the release's checksums file.
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
-          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
-          ./actionlint -color
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$ACTIONLINT_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  # Fails on a change that would break callers. The rules, and the tag it compares with, are in scripts/contract.rb.
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the tags too; a default checkout has none
+      - name: Test the check
+        run: ruby scripts/contract_test.rb
+      - name: Compare with the released tag
+        run: ruby scripts/contract.rb
