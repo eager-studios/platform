@@ -44,4 +44,4 @@ jobs:
       - name: Test the check
         run: ruby scripts/contract_test.rb
       - name: Compare with the released tag
-        run: ruby scripts/contract.rb
+        run: ruby scripts/contract.rb --annotate

@@ -5,6 +5,7 @@
 #
 #   ruby scripts/contract.rb            compare the working tree with BASE_TAG
 #   ruby scripts/contract.rb v1.0.0     compare it with another tag or commit
+#   ruby scripts/contract.rb --annotate print the results as GitHub annotations, for CI
 #
 # It compares what callers see: the on.workflow_call block of every reusable-*.yml, and the parameters and
 # outputs of every Bicep module (as compiled by `az bicep build`). Exit code: 0 no break, 1 a break, 2 couldn't check.
@@ -183,9 +184,9 @@ end
 
 # --- Running
 
-def report(level, file, what, rule)
+def report(level, file, what, rule, annotate)
   text = "#{file}: #{what}. Rule: #{rule}."
-  if ENV["GITHUB_ACTIONS"] == "true"
+  if annotate
     escaped = text.gsub("%", "%25").gsub("\r", "%0D").gsub("\n", "%0A")
     puts "::#{level == :fail ? 'error' : 'warning'} file=#{file},title=contract::#{escaped}"
   else
@@ -193,11 +194,11 @@ def report(level, file, what, rule)
   end
 end
 
-def check(base_dir, head_dir)
+def check(base_dir, head_dir, annotate)
   counts = Hash.new(0)
   tell = lambda do |level, file, what, rule|
     counts[level] += 1
-    report(level, file, what, rule)
+    report(level, file, what, rule, annotate)
   end
 
   { WORKFLOWS => method(:read_workflow), MODULES => method(:read_module) }.each do |pattern, reader|
@@ -227,7 +228,7 @@ def check(base_dir, head_dir)
   counts
 end
 
-def main(base)
+def main(base, annotate)
   root = run("git", "rev-parse", "--show-toplevel").chomp
   commit, _, found = Open3.capture3("git", "rev-parse", "--verify", "--quiet", "--end-of-options", "#{base}^{commit}")
   raise CannotCheck, "there is no #{base} here; run `git fetch --tags` first" unless found.success?
@@ -235,7 +236,7 @@ def main(base)
   Dir.mktmpdir("contract") do |base_dir|
     archive = run("git", "-C", root, "archive", "--format=tar", commit.chomp, binmode: true)
     run("tar", "-x", "-C", base_dir, stdin_data: archive, binmode: true)
-    counts = check(base_dir, root)
+    counts = check(base_dir, root, annotate)
     raise CannotCheck, "#{base} has no reusable workflow or Bicep module to compare with" if counts[:files].zero?
 
     puts "contract: #{counts[:files]} files in #{base} compared, #{counts[:fail]} breaks, #{counts[:warn]} warnings"
@@ -246,4 +247,5 @@ rescue CannotCheck => e
   2
 end
 
-exit main(ARGV.fetch(0, BASE_TAG))
+annotate = !ARGV.delete("--annotate").nil?
+exit main(ARGV.fetch(0, BASE_TAG), annotate)

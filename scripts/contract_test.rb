@@ -137,8 +137,9 @@ def change(path, edits)
   File.write(path, text)
 end
 
-def contract(dir, *args, env: {})
-  out, status = Open3.capture2e({ "GITHUB_ACTIONS" => nil }.merge(env), "ruby", SCRIPT, *args, chdir: dir)
+# The environment stays as it is: the Azure CLI picks its copy of Bicep by it (see the first compile below).
+def contract(dir, *args)
+  out, status = Open3.capture2e("ruby", SCRIPT, *args, chdir: dir)
   [out, status.exitstatus]
 end
 
@@ -167,18 +168,20 @@ def other_cases
     make_repo(dir, WORKFLOW)
     missing = contract(dir, "v9")
     change(File.join(dir, WORKFLOW), [["node-version:", "node:"]])
-    annotated = contract(dir, env: { "GITHUB_ACTIONS" => "true" })
+    annotated = contract(dir, "--annotate")
     File.write(File.join(dir, WORKFLOW), "on: [")
     broken = contract(dir)
     [
       ["a missing tag is an error, not a pass", missing[1] == 2 && missing[0].include?("git fetch --tags"), missing[0]],
-      ["in GitHub Actions a break is an annotation on the file", annotated[1] == 1 && annotated[0].start_with?("::error file=#{WORKFLOW},"), annotated[0]],
+      ["with --annotate a break is an annotation on the file", annotated[1] == 1 && annotated[0].start_with?("::error file=#{WORKFLOW},"), annotated[0]],
       ["a file that can't be read is an error, not a pass", broken[1] == 2 && broken[0].include?("not valid YAML"), broken[0]],
     ]
   end
 end
 
-# On a fresh machine the first `az bicep build` installs Bicep, and parallel cases would install it over each other.
+# With no Bicep yet, the first `az bicep build` installs it, and parallel cases would install it over each other. So
+# compile once first, in the same environment as the cases: with GITHUB_ACTIONS set, the CLI uses the Bicep on the PATH
+# and installs nothing; without it, the CLI installs its own.
 Dir.mktmpdir("contract-test") do |dir|
   file = File.join(dir, "demo.bicep")
   File.write(file, MODULE_V1)
